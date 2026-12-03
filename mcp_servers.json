@@ -1,0 +1,17 @@
+{
+  "mcp": {
+    "mysql-comentarios": {
+      "type": "local",
+      "command": "npx",
+      "args": [
+        "-y",
+        "@benborla29/mcp-server-mysql"
+      ]
+    },
+    "engram": {
+      "type": "local",
+      "command": "engram",
+      "args": ["mcp"]
+    }
+  }
+}
