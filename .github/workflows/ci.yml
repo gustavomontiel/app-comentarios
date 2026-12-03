@@ -1,0 +1,117 @@
+name: Pipeline de Calidad e Integridad (CI/CD)
+
+on:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+  schedule:
+    # Auditoría programada semanal (lunes a las 06:00 UTC)
+    - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+  security-events: write
+  pull-requests: read
+
+jobs:
+  # ============================================================================
+  # GATE 1: CALIDAD DE CÓDIGO Y TESTS DEL SPEC (SDD GATE)
+  # ============================================================================
+  quality:
+    name: "Calidad y Cobertura SDD"
+    runs-on: ubuntu-latest
+
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_DATABASE: app_comentarios
+          MYSQL_ALLOW_EMPTY_PASSWORD: 'yes'
+        ports:
+          - 3306:3306
+        options: --health-cmd="mysqladmin ping" --health-interval=10s --health-timeout=5s --health-retries=3
+
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar PHP 8.2
+        uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.2'
+          extensions: pdo, pdo_mysql, mbstring, intl
+          coverage: none
+
+      - name: Linter sintáctico (PHP Syntax Check)
+        run: |
+          echo "Ejecutando verificación sintáctica de archivos PHP..."
+          find . -name "*.php" -not -path "./vendor/*" -exec php -l {} \;
+
+      - name: Inicializar base de datos de prueba
+        run: |
+          mysql -h 127.0.0.1 -u root app_comentarios < sql/schema.sql
+
+      - name: Ejecutar suite de pruebas de aceptación (EARS / SDD)
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 3306
+          DB_NAME: app_comentarios
+          DB_USER: root
+          DB_PASS: ''
+        run: |
+          echo "Corriendo tests unitarios y de integración de la spec..."
+          php tests/f-com-001.test.php
+          php tests/f-com-002.test.php
+          php tests/f-res-001.test.php
+
+  # ============================================================================
+  # GATE 2: SEGURIDAD ESTÁTICA (SAST) CON CODEQL
+  # ============================================================================
+  codeql:
+    name: "SAST (CodeQL)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Inicializar CodeQL para PHP y JavaScript
+        uses: github/codeql-action/init@v3
+        with:
+          languages: javascript, actions
+
+      - name: Ejecutar análisis CodeQL
+        uses: github/codeql-action/analyze@v3
+
+  # ============================================================================
+  # GATE 3: ESCANEO DE SECRETOS (GITLEAKS)
+  # ============================================================================
+  secrets:
+    name: "Detección de Secretos (Gitleaks)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del repositorio con historial
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Ejecutar escaneo con Gitleaks
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  # ============================================================================
+  # GATE 4: REVISIÓN DE DEPENDENCIAS EN PR (SLOPSQUATTING)
+  # ============================================================================
+  dependency-review:
+    name: "Dependency Review"
+    runs-on: ubuntu-latest
+    if: github.event_name == 'pull_request'
+    steps:
+      - name: Checkout del repositorio
+        uses: actions/checkout@v4
+
+      - name: Revisar dependencias añadidas o modificadas
+        uses: actions/dependency-review-action@v4
+        with:
+          fail-on-severity: high
