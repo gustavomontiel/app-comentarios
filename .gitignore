@@ -1,0 +1,24 @@
+# Dependencias
+/vendor/
+/node_modules/
+
+# Configuración y secretos de entorno
+.env
+.env.local
+.env.*.local
+
+# Configuración local de MCP y agentes (credenciales de base de datos)
+opencode.json
+
+# Logs y bases SQLite temporales
+*.log
+*.sqlite
+*.sqlite3
+.engram/
+
+# Archivos de sistema y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.sublime-workspace
